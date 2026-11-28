@@ -53,7 +53,7 @@ function getAnneeScolaire(date = new Date()) {
   return { label: `${annee - 1}-${annee}`, statut: 'active' };
 }
 const T=[['h','🏠','Accueil'],['p','✅','Présences'],['y','💳','Paiements'],['n','📢','Annonces'],['c','🪪','Carte']];
-let id=ls(KI)||'',S=null,A=[],O=[],J={},tab='h',scanner=null,upd=0,err='',installPrompt=null;
+let id=ls(KI)||'',S=null,A=[],O=[],J={},tab='h',scanner=null,upd=0,err='';
 try{const c=JSON.parse(ls(KC)||'null');if(c&&c.id===id){S=c.S;A=c.A;O=c.O||[];J=c.J||{};upd=c.upd}}catch(e){}
 function fv(v){if('stringValue'in v)return v.stringValue;if('integerValue'in v)return +v.integerValue;if('doubleValue'in v)return v.doubleValue;if('booleanValue'in v)return v.booleanValue;if('timestampValue'in v)return v.timestampValue;if('arrayValue'in v)return (v.arrayValue.values||[]).map(fv);if('mapValue'in v){const o={},f=v.mapValue.fields||{};for(const k in f)o[k]=fv(f[k]);return o}return null}
 const dec=d=>{const o={};for(const k in (d.fields||{}))o[k]=fv(d.fields[k]);return o};
@@ -64,91 +64,21 @@ async function loadA(g){
  R.flat().forEach(x=>{if(x.document)out.push(Object.assign({id:x.document.name.split('/').pop()},dec(x.document)))});
  return out.sort((a,b)=>(b.cree||'').localeCompare(a.cree||''))}
 async function loadO(g){
- // Charge TOUTES les séances ouvertes (tous groupes confondus) : un élève peut
- // participer à une séance d'un autre groupe s'il a le code de présence.
- const r=await api(DB+':runQuery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'seances'}],where:{fieldFilter:{field:{fieldPath:'ouvert'},op:'EQUAL',value:{booleanValue:true}}},limit:30}})});
+ const r=await api(DB+':runQuery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'seances'}],where:{compositeFilter:{op:'AND',filters:[{fieldFilter:{field:{fieldPath:'g'},op:'EQUAL',value:{stringValue:g}}},{fieldFilter:{field:{fieldPath:'ouvert'},op:'EQUAL',value:{booleanValue:true}}}]}},limit:10}})});
  const L=r.filter(x=>x.document).map(x=>Object.assign({id:x.document.name.split('/').pop()},dec(x.document)));
  await Promise.all(L.map(async o=>{if(J[o.id])return;try{await api(DB+'/participations/'+o.id+'_'+id);J[o.id]=1}catch(e){}}));return L}
 const openNow=()=>O.filter(o=>new Date(o.deb)<=new Date()&&new Date(o.exp)>new Date());
 const nOp=()=>openNow().filter(o=>!J[o.id]).length;
-function sesH(){
- return openNow().map(o=>{
-   const autreGroupe = o.g && S.g && o.g !== S.g;
-   return `<div class="card" style="border-color:var(--nv);border-width:2px">
-     <b>📅 Séance ouverte</b>
-     <div>${fd(o.d)} · ${esc(o.m)}</div>
-     <div class="mu">${esc(o.gn||'')}${o.gh?' · '+esc(o.gh):''}</div>
-     ${autreGroupe?'<div class="mu" style="color:var(--or)">⚠ Séance d’un autre groupe — tu peux participer avec le code du professeur.</div>':''}
-     ${J[o.id]
-       ?'<div class="big ac">✓ Participation enregistrée</div>'
-       :`${o.cc?`<input id="cd${o.id}" inputmode="numeric" maxlength="4" placeholder="Code donné par ton professeur" autocomplete="off">`:''}
-         <button class="p" onclick="join('${o.id}')">Participer à cette séance</button>`}
-     <div id="jm${o.id}"></div>
-   </div>`;
- }).join('');
-}
+function sesH(){return openNow().map(o=>`<div class="card" style="border-color:var(--nv);border-width:2px"><b>📅 Séance ouverte</b><div>${fd(o.d)} · ${esc(o.m)}</div><div class="mu">${esc(o.gn||'')}${o.gh?' · '+esc(o.gh):''}</div>${J[o.id]?'<div class="big ac">✓ Participation enregistrée</div>':`${o.cc?`<input id="cd${o.id}" inputmode="numeric" maxlength="4" placeholder="Code donné par ton professeur" autocomplete="off">`:''}<button class="p" onclick="join('${o.id}')">Participer à cette séance</button>`}<div id="jm${o.id}"></div></div>`).join('')}
 function jm(i,m,x){const z=$('jm'+i);if(z)z.innerHTML=`<div class="banner">${esc(m)}</div>`}
 async function join(sid){
-  const o = O.find(x => x.id === sid);
-  const codeInput = $('cd' + sid);
-  const c = o && o.cc ? ((codeInput || {}).value || '').trim() : '';
-
-  if (o && o.cc && !c) {
-    return jm(sid, 'Saisis le code donné par ton professeur.');
-  }
-
-  const btn = document.querySelector(`#jm${sid}`)?.previousElementSibling;
-  if (btn && btn.tagName === 'BUTTON') { btn.disabled = true; btn.textContent = 'Envoi…'; }
-
-  try {
-    await api(
-      DB + '/participations?documentId=' + encodeURIComponent(sid + '_' + id),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fields: {
-            sid:  { stringValue: sid },
-            s:    { stringValue: id },
-            t:    { stringValue: new Date().toISOString() },
-            code: { stringValue: c }
-          }
-        })
-      }
-    );
-
-    J[sid] = 1;
-    ls(KC, JSON.stringify({ id, S, A, O, J, upd }));
-    try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
-    draw();
-
-  } catch (e) {
-    if (e.status === 409) {
-      J[sid] = 1;
-      ls(KC, JSON.stringify({ id, S, A, O, J, upd }));
-      draw();
-      return;
-    }
-
-    if (btn && btn.tagName === 'BUTTON') { btn.disabled = false; btn.textContent = 'Participer à cette séance'; }
-
-    if (e.status === 403) {
-      const msg = o && o.cc
-        ? '❌ Code incorrect, ou séance fermée. Vérifie le code donné par ton professeur.'
-        : '❌ Séance fermée ou hors période. Demande à ton professeur.';
-      return jm(sid, msg);
-    }
-
-    if (e.status === 404) {
-      return jm(sid, '❌ Séance introuvable. Rafraîchis la page.');
-    }
-
-    jm(sid, '❌ Connexion impossible. Vérifie ton réseau et réessaie.');
-  }
-}
+ const o=O.find(x=>x.id===sid),c=o&&o.cc?(($('cd'+sid)||{}).value||'').trim():'';
+ if(o&&o.cc&&!c)return jm(sid,'Saisis le code donné par ton professeur.');
+ try{await api(DB+'/participations?documentId='+encodeURIComponent(sid+'_'+id),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{sid:{stringValue:sid},s:{stringValue:id},t:{stringValue:new Date().toISOString()},code:{stringValue:c}}})});J[sid]=1;ls(KC,JSON.stringify({id,S,A,O,J,upd}));draw()}
+ catch(e){if(e.status===409){J[sid]=1;draw()}else jm(sid,e.status===403?'Code incorrect, séance fermée ou tu n’es pas dans ce groupe.':'Connexion impossible : réessaie.')}}
 async function refresh(){
  try{S=dec(await api(DB+'/portail/'+encodeURIComponent(id)));A=await loadA(S.g);O=await loadO(S.g).catch(()=>[]);upd=Date.now();ls(KC,JSON.stringify({id,S,A,O,J,upd}));err=''}
- catch(e){err=e.status===404?'nf':'off';if(err==='nf')S=null}
+ catch(e){err=e.status===404?'nf':'off'}
  draw()}
 const fd=d=>d?new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}):'';
 const today=()=>new Date().toISOString().slice(0,10);
@@ -160,54 +90,8 @@ function vH(){
  <div class="card"><div class="mu">Mon groupe</div><b>${esc(S.gn||'—')}</b><div>${esc(S.gh||'')}</div></div>
  <div class="card"><div class="mu">Mes séances</div><div class="big ${u>0?'or':'ac'}">${tx}</div><div class="mu">${S.nbs} suivie(s) · ${S.nbp} payée(s)</div></div>
  ${td.length?`<div class="card"><b>📝 Travail à faire</b>${td.map(annH).join('')}</div>`:''}`}
-function vP(){
- const total = (S.nbs||0) + (S.sd||0);
- const pct = total > 0 ? Math.round(((S.nbs||0) / total) * 100) : 0;
- const barColor = pct >= 80 ? 'var(--ac)' : pct >= 50 ? 'var(--or)' : '#d92d20';
- return `<div class="card">
-   <div class="mu">Taux de présence</div>
-   <div class="big" style="color:${barColor}">${pct}%</div>
-   <div style="height:10px;background:var(--bd);border-radius:99px;overflow:hidden;margin:8px 0">
-     <div style="height:100%;width:${pct}%;background:${barColor};transition:width .4s"></div>
-   </div>
-   <div class="mu">${S.nbs||0} séance(s) suivie(s)${S.sd?` · ${S.sd} avant l’application`:''}</div>
- </div>
- <div class="card"><b>Détail des présences</b>
-   ${S.pres.length
-     ? S.pres.map(x=>`<div class="it"><span>${fd(x.d)}</span><span class="mu">${esc(x.m)}</span></div>`).join('')
-     : '<div class="mu">Aucune présence enregistrée.</div>'}
- </div>`;
-}
-function vY(){
- const pres = (S.pres||[]).slice().sort((a,b)=>a.d.localeCompare(b.d));
- let payLeft = (S.pay||[]).reduce((a,p)=>a+(p.n||0),0);
- let sdLeft = S.sd||0;
- const rows = pres.map(p => {
-   let status = 'unpaid';
-   if (sdLeft > 0) { status = 'start'; sdLeft--; }
-   else if (payLeft > 0) { status = 'paid'; payLeft--; }
-   return { ...p, status };
- });
- const badge = st => st==='paid'
-   ? '<span style="color:var(--ac);font-weight:700">✓ payée</span>'
-   : st==='start'
-   ? '<span style="color:var(--mu)">↺ départ</span>'
-   : '<span style="color:var(--or);font-weight:700">⚠ non payée</span>';
- const unpaidCount = rows.filter(r=>r.status==='unpaid').length;
- return `<div class="card">
-   <b>Mes paiements</b>
-   ${S.pay.length
-     ? S.pay.map(p=>`<div class="it"><span>${fd(p.d)}<div class="mu">${p.n} séance(s)</div></span>${p.a!==undefined?`<b>${p.a}</b>`:''}</div>`).join('')
-     : '<div class="mu">Aucun paiement enregistré.</div>'}
- </div>
- <div class="card">
-   <b>Détail par séance</b>
-   ${unpaidCount>0?`<div class="mu" style="color:var(--or)">${unpaidCount} séance(s) à régler</div>`:''}
-   ${rows.length
-     ? rows.map(r=>`<div class="it"><span>${fd(r.d)}<div class="mu">${esc(r.m)}</div></span>${badge(r.status)}</div>`).join('')
-     : '<div class="mu">Aucune séance.</div>'}
- </div>`;
-}
+function vP(){return `<div class="card"><b>${S.pres.length} présence(s) enregistrée(s)</b>${S.sd?`<div class="mu">+ ${S.sd} séance(s) avant l’application</div>`:''}${S.pres.map(x=>`<div class="it"><span>${fd(x.d)}</span><span class="mu">${esc(x.m)}</span></div>`).join('')}</div>`}
+function vY(){return `<div class="card"><b>Mes paiements</b>${S.pay.length?S.pay.map(p=>`<div class="it"><span>${fd(p.d)}<div class="mu">${p.n} séance(s)</div></span>${p.a!==undefined?`<b>${p.a}</b>`:''}</div>`).join(''):'<div class="mu">Aucun paiement enregistré.</div>'}</div>`}
 function vN(){return `<div class="card"><b>Annonces de mon professeur</b>${A.length?A.map(annH).join(''):'<div class="mu">Aucune annonce pour le moment.</div>'}</div>`}
 function vC(){const an='Année scolaire '+getAnneeScolaire().label;
  return `<div class="pc"><div class="ph"><div class="pl"><img src="${LOGO}" alt=""></div><div><div class="pt1">SMARTERS</div><div class="pt2">INTELLIGENCE &amp; INNOVATION</div></div></div><div class="pb"><div class="px"><div class="pr"><b>Nom :</b> ${esc((S.n||'').toUpperCase())}</div><div class="pr"><b>Prénom :</b> ${esc(S.p||'—')}</div><div class="pr"><b>Niveau :</b> ${esc(S.niv+' '+S.sec)}</div><div class="pr"><b>Matières :</b> ${esc((S.m||[]).join(', ')||'—')}</div></div><div class="pq"><div class="qrb" id="cq"></div><div class="pi">${esc(id)}</div></div></div><div class="pf">${an}</div></div>
@@ -224,49 +108,16 @@ async function setId(t){
  const m=String(t).trim().match(/[a-z0-9]{8,}$/i);if(!m)return say('Code non reconnu');
  stop();id=m[0];ls(KI,id);S=null;err='';await refresh();
  if(!S){const e=err;id='';ls(KI,'');draw();say(e==='nf'?'Carte non reconnue, ou ton professeur ne t’a pas encore publié.':'Connexion impossible : réessaie.')}}
-async function doInstall(){
- if(!installPrompt)return;
- installPrompt.prompt();
- const {outcome}=await installPrompt.userChoice;
- if(outcome==='accepted'){const b=document.getElementById('btnInstall');if(b)b.remove()}
- installPrompt=null;
- draw();
-}
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;draw()});
-window.addEventListener('appinstalled',()=>{installPrompt=null;const b=document.getElementById('btnInstall');if(b)b.remove();draw()});
 function draw(){
- $('hd').innerHTML=`<div><b>SMARTERS</b><br><span>${S?(err==='off'?'Hors connexion · données du '+new Date(upd).toLocaleString('fr-FR'):'Mis à jour à '+new Date(upd).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):'Espace élève'}</span></div><span>${id?'<button onclick="refresh()">↻</button>':''}${installPrompt?'<button id="btnInstall" onclick="doInstall()" style="font-size:13px;padding:6px 10px;margin-left:6px">⬇ Installer</button>':''}</span>`;
+ $('hd').innerHTML=`<div><b>SMARTERS</b><br><span>${S?(err==='off'?'Hors connexion · données du '+new Date(upd).toLocaleString('fr-FR'):'Mis à jour à '+new Date(upd).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):'Espace élève'}</span></div>${id?'<button onclick="refresh()">↻</button>':''}`;
  const nw=S?A.filter(a=>(a.cree||'')>(ls(KS)||'')).length:0;
  $('nv').innerHTML=id&&S?T.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()"><i>${i}</i>${l}${k==='n'&&nw?`<span class="bg">${nw}</span>`:''}${k==='h'&&nOp()?`<span class="bg">${nOp()}</span>`:''}</button>`).join(''):'';
  if(scanner&&!id)return;
  $('v').innerHTML=!id?vSetup():!S?vWait():({h:vH,p:vP,y:vY,n:vN,c:vC})[tab]();
  if(tab==='c'&&S&&id)qr($('cq'),id);
- if(tab==='n'&&S&&A.length&&A[0].cree){ls(KS,A[0].cree);document.querySelectorAll('.bg').forEach(x=>x.remove())}}
+ if(tab==='n'&&S&&A.length){ls(KS,A[0].cree);document.querySelectorAll('.bg').forEach(x=>x.remove())}}
 draw();if(id)refresh();
 setInterval(()=>{if(id&&!document.hidden)refresh()},90000);
 document.addEventListener('visibilitychange',()=>{if(id&&!document.hidden)refresh()});
-if('serviceWorker' in navigator){
-  window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./service-worker.js').then(reg=>{
-      reg.addEventListener('updatefound',()=>{
-        const nw=reg.installing;
-        if(!nw)return;
-        nw.addEventListener('statechange',()=>{
-          if(nw.state==='installed'&&navigator.serviceWorker.controller){
-            if(confirm('Nouvelle version disponible. Recharger maintenant ?')){
-              nw.postMessage({type:'SKIP_WAITING'});
-              window.location.reload();
-            }
-          }
-        });
-      });
-    }).catch(()=>{});
-  });
-  let refreshing=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{
-    if(refreshing)return;
-    refreshing=true;
-    window.location.reload();
-  });
-}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}))}
 </script></body></html>
