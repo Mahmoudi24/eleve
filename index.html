@@ -64,18 +64,88 @@ async function loadA(g){
  R.flat().forEach(x=>{if(x.document)out.push(Object.assign({id:x.document.name.split('/').pop()},dec(x.document)))});
  return out.sort((a,b)=>(b.cree||'').localeCompare(a.cree||''))}
 async function loadO(g){
- const r=await api(DB+':runQuery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'seances'}],where:{compositeFilter:{op:'AND',filters:[{fieldFilter:{field:{fieldPath:'g'},op:'EQUAL',value:{stringValue:g}}},{fieldFilter:{field:{fieldPath:'ouvert'},op:'EQUAL',value:{booleanValue:true}}}]}},limit:10}})});
+ // Charge TOUTES les séances ouvertes (tous groupes confondus) : un élève peut
+ // participer à une séance d'un autre groupe s'il a le code de présence.
+ const r=await api(DB+':runQuery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'seances'}],where:{fieldFilter:{field:{fieldPath:'ouvert'},op:'EQUAL',value:{booleanValue:true}}},limit:30}})});
  const L=r.filter(x=>x.document).map(x=>Object.assign({id:x.document.name.split('/').pop()},dec(x.document)));
  await Promise.all(L.map(async o=>{if(J[o.id])return;try{await api(DB+'/participations/'+o.id+'_'+id);J[o.id]=1}catch(e){}}));return L}
 const openNow=()=>O.filter(o=>new Date(o.deb)<=new Date()&&new Date(o.exp)>new Date());
 const nOp=()=>openNow().filter(o=>!J[o.id]).length;
-function sesH(){return openNow().map(o=>`<div class="card" style="border-color:var(--nv);border-width:2px"><b>📅 Séance ouverte</b><div>${fd(o.d)} · ${esc(o.m)}</div><div class="mu">${esc(o.gn||'')}${o.gh?' · '+esc(o.gh):''}</div>${J[o.id]?'<div class="big ac">✓ Participation enregistrée</div>':`${o.cc?`<input id="cd${o.id}" inputmode="numeric" maxlength="4" placeholder="Code donné par ton professeur" autocomplete="off">`:''}<button class="p" onclick="join('${o.id}')">Participer à cette séance</button>`}<div id="jm${o.id}"></div></div>`).join('')}
+function sesH(){
+ return openNow().map(o=>{
+   const autreGroupe = o.g && S.g && o.g !== S.g;
+   return `<div class="card" style="border-color:var(--nv);border-width:2px">
+     <b>📅 Séance ouverte</b>
+     <div>${fd(o.d)} · ${esc(o.m)}</div>
+     <div class="mu">${esc(o.gn||'')}${o.gh?' · '+esc(o.gh):''}</div>
+     ${autreGroupe?'<div class="mu" style="color:var(--or)">⚠ Séance d’un autre groupe — tu peux participer avec le code du professeur.</div>':''}
+     ${J[o.id]
+       ?'<div class="big ac">✓ Participation enregistrée</div>'
+       :`${o.cc?`<input id="cd${o.id}" inputmode="numeric" maxlength="4" placeholder="Code donné par ton professeur" autocomplete="off">`:''}
+         <button class="p" onclick="join('${o.id}')">Participer à cette séance</button>`}
+     <div id="jm${o.id}"></div>
+   </div>`;
+ }).join('');
+}
 function jm(i,m,x){const z=$('jm'+i);if(z)z.innerHTML=`<div class="banner">${esc(m)}</div>`}
 async function join(sid){
- const o=O.find(x=>x.id===sid),c=o&&o.cc?(($('cd'+sid)||{}).value||'').trim():'';
- if(o&&o.cc&&!c)return jm(sid,'Saisis le code donné par ton professeur.');
- try{await api(DB+'/participations?documentId='+encodeURIComponent(sid+'_'+id),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{sid:{stringValue:sid},s:{stringValue:id},t:{stringValue:new Date().toISOString()},code:{stringValue:c}}})});J[sid]=1;ls(KC,JSON.stringify({id,S,A,O,J,upd}));try{navigator.vibrate&&navigator.vibrate(120)}catch(e){};draw()}
- catch(e){if(e.status===409){J[sid]=1;draw()}else jm(sid,e.status===403?'Code incorrect, séance fermée ou tu n’es pas dans ce groupe.':'Connexion impossible : réessaie.')}}
+  const o = O.find(x => x.id === sid);
+  const codeInput = $('cd' + sid);
+  const c = o && o.cc ? ((codeInput || {}).value || '').trim() : '';
+
+  if (o && o.cc && !c) {
+    return jm(sid, 'Saisis le code donné par ton professeur.');
+  }
+
+  const btn = document.querySelector(`#jm${sid}`)?.previousElementSibling;
+  if (btn && btn.tagName === 'BUTTON') { btn.disabled = true; btn.textContent = 'Envoi…'; }
+
+  try {
+    await api(
+      DB + '/participations?documentId=' + encodeURIComponent(sid + '_' + id),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fields: {
+            sid:  { stringValue: sid },
+            s:    { stringValue: id },
+            t:    { stringValue: new Date().toISOString() },
+            code: { stringValue: c }
+          }
+        })
+      }
+    );
+
+    J[sid] = 1;
+    ls(KC, JSON.stringify({ id, S, A, O, J, upd }));
+    try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
+    draw();
+
+  } catch (e) {
+    if (e.status === 409) {
+      J[sid] = 1;
+      ls(KC, JSON.stringify({ id, S, A, O, J, upd }));
+      draw();
+      return;
+    }
+
+    if (btn && btn.tagName === 'BUTTON') { btn.disabled = false; btn.textContent = 'Participer à cette séance'; }
+
+    if (e.status === 403) {
+      const msg = o && o.cc
+        ? '❌ Code incorrect, ou séance fermée. Vérifie le code donné par ton professeur.'
+        : '❌ Séance fermée ou hors période. Demande à ton professeur.';
+      return jm(sid, msg);
+    }
+
+    if (e.status === 404) {
+      return jm(sid, '❌ Séance introuvable. Rafraîchis la page.');
+    }
+
+    jm(sid, '❌ Connexion impossible. Vérifie ton réseau et réessaie.');
+  }
+}
 async function refresh(){
  try{S=dec(await api(DB+'/portail/'+encodeURIComponent(id)));A=await loadA(S.g);O=await loadO(S.g).catch(()=>[]);upd=Date.now();ls(KC,JSON.stringify({id,S,A,O,J,upd}));err=''}
  catch(e){err=e.status===404?'nf':'off';if(err==='nf')S=null}
