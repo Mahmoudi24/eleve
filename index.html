@@ -53,8 +53,8 @@ function getAnneeScolaire(date = new Date()) {
   return { label: `${annee - 1}-${annee}`, statut: 'active' };
 }
 const T=[['h','🏠','Accueil'],['p','✅','Présences'],['y','💳','Paiements'],['n','📢','Annonces'],['c','🪪','Carte']];
-let id=ls(KI)||'',S=null,A=[],tab='h',scanner=null,upd=0,err='';
-try{const c=JSON.parse(ls(KC)||'null');if(c&&c.id===id){S=c.S;A=c.A;upd=c.upd}}catch(e){}
+let id=ls(KI)||'',S=null,A=[],O=[],J={},tab='h',scanner=null,upd=0,err='';
+try{const c=JSON.parse(ls(KC)||'null');if(c&&c.id===id){S=c.S;A=c.A;O=c.O||[];J=c.J||{};upd=c.upd}}catch(e){}
 function fv(v){if('stringValue'in v)return v.stringValue;if('integerValue'in v)return +v.integerValue;if('doubleValue'in v)return v.doubleValue;if('booleanValue'in v)return v.booleanValue;if('timestampValue'in v)return v.timestampValue;if('arrayValue'in v)return (v.arrayValue.values||[]).map(fv);if('mapValue'in v){const o={},f=v.mapValue.fields||{};for(const k in f)o[k]=fv(f[k]);return o}return null}
 const dec=d=>{const o={};for(const k in (d.fields||{}))o[k]=fv(d.fields[k]);return o};
 async function api(u,opt){const r=await fetch(u+(u.includes('?')?'&':'?')+'key='+FBK,opt);const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error((j.error&&j.error.message)||r.status);e.status=r.status;throw e}return j}
@@ -63,8 +63,21 @@ async function loadA(g){
  const R=await Promise.all([q('all'),g?q(g):Promise.resolve([])]),out=[];
  R.flat().forEach(x=>{if(x.document)out.push(Object.assign({id:x.document.name.split('/').pop()},dec(x.document)))});
  return out.sort((a,b)=>(b.cree||'').localeCompare(a.cree||''))}
+async function loadO(g){
+ const r=await api(DB+':runQuery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'seances'}],where:{compositeFilter:{op:'AND',filters:[{fieldFilter:{field:{fieldPath:'g'},op:'EQUAL',value:{stringValue:g}}},{fieldFilter:{field:{fieldPath:'ouvert'},op:'EQUAL',value:{booleanValue:true}}}]}},limit:10}})});
+ const L=r.filter(x=>x.document).map(x=>Object.assign({id:x.document.name.split('/').pop()},dec(x.document)));
+ await Promise.all(L.map(async o=>{if(J[o.id])return;try{await api(DB+'/participations/'+o.id+'_'+id);J[o.id]=1}catch(e){}}));return L}
+const openNow=()=>O.filter(o=>new Date(o.deb)<=new Date()&&new Date(o.exp)>new Date());
+const nOp=()=>openNow().filter(o=>!J[o.id]).length;
+function sesH(){return openNow().map(o=>`<div class="card" style="border-color:var(--nv);border-width:2px"><b>📅 Séance ouverte</b><div>${fd(o.d)} · ${esc(o.m)}</div><div class="mu">${esc(o.gn||'')}${o.gh?' · '+esc(o.gh):''}</div>${J[o.id]?'<div class="big ac">✓ Participation enregistrée</div>':`${o.cc?`<input id="cd${o.id}" inputmode="numeric" maxlength="4" placeholder="Code donné par ton professeur" autocomplete="off">`:''}<button class="p" onclick="join('${o.id}')">Participer à cette séance</button>`}<div id="jm${o.id}"></div></div>`).join('')}
+function jm(i,m,x){const z=$('jm'+i);if(z)z.innerHTML=`<div class="banner">${esc(m)}</div>`}
+async function join(sid){
+ const o=O.find(x=>x.id===sid),c=o&&o.cc?(($('cd'+sid)||{}).value||'').trim():'';
+ if(o&&o.cc&&!c)return jm(sid,'Saisis le code donné par ton professeur.');
+ try{await api(DB+'/participations?documentId='+encodeURIComponent(sid+'_'+id),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{sid:{stringValue:sid},s:{stringValue:id},t:{stringValue:new Date().toISOString()},code:{stringValue:c}}})});J[sid]=1;ls(KC,JSON.stringify({id,S,A,O,J,upd}));draw()}
+ catch(e){if(e.status===409){J[sid]=1;draw()}else jm(sid,e.status===403?'Code incorrect, séance fermée ou tu n’es pas dans ce groupe.':'Connexion impossible : réessaie.')}}
 async function refresh(){
- try{S=dec(await api(DB+'/portail/'+encodeURIComponent(id)));A=await loadA(S.g);upd=Date.now();ls(KC,JSON.stringify({id,S,A,upd}));err=''}
+ try{S=dec(await api(DB+'/portail/'+encodeURIComponent(id)));A=await loadA(S.g);O=await loadO(S.g).catch(()=>[]);upd=Date.now();ls(KC,JSON.stringify({id,S,A,O,J,upd}));err=''}
  catch(e){err=e.status===404?'nf':'off'}
  draw()}
 const fd=d=>d?new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}):'';
@@ -73,7 +86,7 @@ const todo=()=>A.filter(a=>a.type==='devoir'&&(!a.limite||a.limite>=today()));
 const annH=a=>`<div class="it"><div><b>${a.type==='devoir'?'📝':'📢'} ${esc(a.titre)}</b>${a.texte?`<div>${esc(a.texte)}</div>`:''}<div class="mu">${a.cree?new Date(a.cree).toLocaleDateString('fr-FR'):''}${a.limite?' · à rendre pour le '+fd(a.limite):''}</div></div></div>`;
 function vH(){
  const u=S.solde,tx=u<0?'Avance de '+(-u)+' séance'+(u<-1?'s':''):u+' séance'+(u>1?'s':'')+' non payée'+(u>1?'s':''),td=todo();
- return `<div class="card"><div class="mu">Bonjour</div><div class="big">${esc(S.p)} ${esc(S.n)}</div><div class="mu">${esc(S.niv)} ${esc(S.sec)}${S.m&&S.m.length?' · '+esc(S.m.join(', ')):''}</div></div>
+ return sesH()+`<div class="card"><div class="mu">Bonjour</div><div class="big">${esc(S.p)} ${esc(S.n)}</div><div class="mu">${esc(S.niv)} ${esc(S.sec)}${S.m&&S.m.length?' · '+esc(S.m.join(', ')):''}</div></div>
  <div class="card"><div class="mu">Mon groupe</div><b>${esc(S.gn||'—')}</b><div>${esc(S.gh||'')}</div></div>
  <div class="card"><div class="mu">Mes séances</div><div class="big ${u>0?'or':'ac'}">${tx}</div><div class="mu">${S.nbs} suivie(s) · ${S.nbp} payée(s)</div></div>
  ${td.length?`<div class="card"><b>📝 Travail à faire</b>${td.map(annH).join('')}</div>`:''}`}
@@ -98,7 +111,7 @@ async function setId(t){
 function draw(){
  $('hd').innerHTML=`<div><b>SMARTERS</b><br><span>${S?(err==='off'?'Hors connexion · données du '+new Date(upd).toLocaleString('fr-FR'):'Mis à jour à '+new Date(upd).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):'Espace élève'}</span></div>${id?'<button onclick="refresh()">↻</button>':''}`;
  const nw=S?A.filter(a=>(a.cree||'')>(ls(KS)||'')).length:0;
- $('nv').innerHTML=id&&S?T.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()"><i>${i}</i>${l}${k==='n'&&nw?`<span class="bg">${nw}</span>`:''}</button>`).join(''):'';
+ $('nv').innerHTML=id&&S?T.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()"><i>${i}</i>${l}${k==='n'&&nw?`<span class="bg">${nw}</span>`:''}${k==='h'&&nOp()?`<span class="bg">${nOp()}</span>`:''}</button>`).join(''):'';
  if(scanner&&!id)return;
  $('v').innerHTML=!id?vSetup():!S?vWait():({h:vH,p:vP,y:vY,n:vN,c:vC})[tab]();
  if(tab==='c'&&S&&id)qr($('cq'),id);
