@@ -22,6 +22,7 @@ button{padding:11px 14px;border:1px solid var(--bd);border-radius:10px;backgroun
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
 textarea{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);margin:4px 0;font:inherit;color:var(--tx);min-height:70px}
 .bub{max-width:85%;padding:8px 10px;border-radius:12px;margin:4px 0;white-space:pre-wrap;font-size:15px}.bub.p{background:var(--nv);color:#fff;margin-left:auto}.bub.p .mu{color:#ffffffbb}.bub.e{background:var(--bg);border:1px solid var(--bd)}
+#ins{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:9}#ins.on{display:flex}#ins .box{background:var(--card);color:var(--tx);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));width:100%;max-width:560px}
 nav button{flex:1;border:0;border-radius:0;background:none;padding:8px 2px;font-size:10px;color:var(--mu);position:relative}nav button i{display:block;font-style:normal;font-size:20px}
 nav button.on{color:var(--nv);font-weight:700}@media (prefers-color-scheme:dark){nav button.on{color:#8db4ff}}
 .bg{position:absolute;top:2px;right:20%;background:#d92d20;color:#fff;border-radius:99px;font-size:10px;padding:1px 6px}
@@ -40,6 +41,7 @@ nav button.on{color:var(--nv);font-weight:700}@media (prefers-color-scheme:dark)
 .pf{height:5.2cqw;background:#0f294a;color:#fff;font-size:2.7cqw;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
 </style></head><body>
 <header id="hd"></header><main id="v"></main><nav id="nv"></nav>
+<div id="ins"><div class="box"><b>📲 Installer l’application</b><div id="insb"></div><button onclick="document.getElementById('ins').classList.remove('on')" style="width:100%;margin-top:8px">Fermer</button></div></div>
 <div id="bq"><div class="q" id="bqr"></div><b id="bqn"></b><button onclick="document.getElementById('bq').classList.remove('on')">Fermer</button></div>
 <script>
 const FBK='AIzaSyAmoABiUlkb2dOk0ulYprfQHycnxWvNrGk',FBP='eleves-52e55',KI='smarters_eleve_id',KC='smarters_eleve_cache',KS='smarters_eleve_seen',KMS='smarters_mseen',KR='smarters_eleve_rt',DOM='@eleves.smarters.app';
@@ -71,7 +73,7 @@ async function loadO(g){
  await Promise.all(L.map(async o=>{if(J[o.id])return;try{await api(DB+'/participations/'+o.id+'_'+id);J[o.id]=1}catch(e){}}));return L}
 const openNow=()=>O.filter(o=>new Date(o.deb)<=new Date()&&new Date(o.exp)>new Date());
 const nOp=()=>openNow().filter(o=>!J[o.id]).length;
-function sesH(){return openNow().map(o=>`<div class="card" style="border-color:var(--nv);border-width:2px"><b>📅 Séance ouverte</b><div>${fd(o.d)} · ${esc(o.m)}</div><div class="mu">${esc(o.gn||'')}${o.gh?' · '+esc(o.gh):''}</div>${J[o.id]?'<div class="big ac">✓ Participation enregistrée</div>':`${o.cc?`<input id="cd${o.id}" inputmode="numeric" maxlength="4" placeholder="Code donné par ton professeur" autocomplete="off">`:''}<button class="p" onclick="join('${o.id}')">Participer à cette séance</button>`}<div id="jm${o.id}"></div></div>`).join('')}
+function sesH(){return openNow().map(o=>`<div class="card" style="border-color:var(--nv);border-width:2px"><b>📅 Séance ouverte</b><div>${fd(o.d)}${o.h?' à '+o.h:''} · ${esc(o.m)}</div><div class="mu">${esc(o.gn||'')}${o.gh?' · '+esc(o.gh):''}</div>${J[o.id]?'<div class="big ac">✓ Participation enregistrée</div>':`${o.cc?`<input id="cd${o.id}" inputmode="numeric" maxlength="4" placeholder="Code donné par ton professeur" autocomplete="off">`:''}<button class="p" onclick="join('${o.id}')">Participer à cette séance</button>`}<div id="jm${o.id}"></div></div>`).join('')}
 function jm(i,m,x){const z=$('jm'+i);if(z)z.innerHTML=`<div class="banner">${esc(m)}</div>`}
 async function join(sid){
  const o=O.find(x=>x.id===sid),c=o&&o.cc?(($('cd'+sid)||{}).value||'').trim():'';
@@ -80,10 +82,17 @@ async function join(sid){
  catch(e){if(e.status===409){J[sid]=1;draw()}else jm(sid,e.status===403?'Code incorrect, séance fermée ou tu n’es pas dans ce groupe.':'Connexion impossible : réessaie.')}}
 const isApp=()=>(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
 const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent);
+const isWV=()=>/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|Messenger|; wv\)/i.test(navigator.userAgent);
+function instSteps(){
+ if(isWV())return `<p><b>Ouvre d’abord ce lien dans Chrome.</b></p><p>Dans WhatsApp ou Facebook, touche <b>⋮</b> (ou « … ») puis <b>« Ouvrir dans Chrome »</b> (ou « Ouvrir dans le navigateur »). Tu peux aussi copier le lien et le coller dans Chrome :</p><button class="p" onclick="copyLink()">Copier le lien</button>`;
+ if(isIOS())return `<p>Dans <b>Safari</b> : touche <b>Partager</b> (le carré avec une flèche), puis <b>« Sur l’écran d’accueil »</b>, puis <b>Ajouter</b>.</p>`;
+ return `<p>Dans <b>Chrome</b> : touche le menu <b>⋮</b> en haut à droite, puis <b>« Installer l’application »</b> ou <b>« Ajouter à l’écran d’accueil »</b>.</p><p class="mu">Fais défiler le menu si tu ne la vois pas. Si elle n’apparaît toujours pas, recharge la page et attends quelques secondes.</p>`}
+function showIns(){$('insb').innerHTML=instSteps();$('ins').classList.add('on')}
+function copyLink(){const u=location.href.split('#')[0];try{navigator.clipboard.writeText(u).then(()=>alert('Lien copié : colle-le dans Chrome.'),()=>prompt('Copie ce lien :',u))}catch(x){prompt('Copie ce lien :',u)}}
 function instH(){
  if(isApp()||ls('smarters_inst_hide')==='1')return'';
- return `<div class="card"><b>📲 Installer l’application</b><div class="mu">Ajoute un raccourci sur l’écran d’accueil pour l’ouvrir en un geste.</div>${dip?'<button class="p" onclick="inst()">Installer maintenant</button>':isIOS()?'<div class="mu">Appuie sur <b>Partager</b> (carré avec une flèche), puis <b>« Sur l’écran d’accueil »</b>.</div>':'<div class="mu">Ouvre le menu ⋮ de Chrome, puis <b>« Installer l’application »</b> ou <b>« Ajouter à l’écran d’accueil »</b> (fais défiler le menu si besoin).</div>'}<button onclick="ls('smarters_inst_hide','1');draw()" style="width:100%;font-size:13px">Masquer</button></div>`}
-async function inst(){if(!dip)return;dip.prompt();try{await dip.userChoice}catch(x){}dip=null;draw()}
+ return `<div class="card"><b>📲 Installer l’application</b><div class="mu">Ajoute l’application sur ton écran d’accueil pour l’ouvrir en un geste.</div><button class="p" onclick="inst()">Installer sur mon écran d’accueil</button><button onclick="ls('smarters_inst_hide','1');draw()" style="width:100%;font-size:13px">Masquer</button></div>`}
+async function inst(){if(dip){dip.prompt();try{await dip.userChoice}catch(x){}dip=null;draw()}else showIns()}
 window.addEventListener('beforeinstallprompt',x=>{x.preventDefault();dip=x;draw()});
 window.addEventListener('appinstalled',()=>{dip=null;draw()});
 async function loadB(){try{return dec(await api(DB+'/boite/'+encodeURIComponent(id))).t||''}catch(x){if(x.status===404)return'';throw x}}
@@ -108,12 +117,12 @@ async function tok(){
  let r;try{r=await fetch('https://securetoken.googleapis.com/v1/token?key='+FBK,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(rt)})}catch(x){const z=new Error('hors connexion');z.status=0;throw z}
  const j=await r.json().catch(()=>({}));if(!r.ok){const z=new Error('session expirée');z.status=401;throw z}
  TK={t:j.id_token,exp:Date.now()+(+j.expires_in)*1000};ls(KR,j.refresh_token);return TK.t}
-function vLogin(){return `<div class="card"><div class="big">Connexion</div><div class="mu">Carte : <b>${esc(id)}</b></div>${err==='auth'?'<div class="banner">Ta session a expiré : reconnecte-toi.</div>':''}<input id="lp" type="password" placeholder="Mot de passe" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"><label class="mu" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" onchange="$('lp').type=this.checked?'text':'password'"> Afficher le mot de passe</label><button class="p" onclick="doLogin()">Se connecter</button><div id="em"></div><button onclick="changeCard()" style="width:100%">Ce n’est pas ma carte</button></div>`}
+function vLogin(){return instH()+`<div class="card"><div class="big">Connexion</div><div class="mu">Carte : <b>${esc(id)}</b></div>${err==='auth'?'<div class="banner">Ta session a expiré : reconnecte-toi.</div>':''}<input id="lp" type="password" placeholder="Mot de passe" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"><label class="mu" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" onchange="$('lp').type=this.checked?'text':'password'"> Afficher le mot de passe</label><button class="p" onclick="doLogin()">Se connecter</button><div id="em"></div><button onclick="changeCard()" style="width:100%">Ce n’est pas ma carte</button></div>`}
 async function doLogin(){
  const pw=(($('lp')||{}).value||'').trim();if(!pw)return say('Saisis ton mot de passe.');say('Connexion…');
  try{const j=await idt('accounts:signInWithPassword',{email:id+DOM,password:pw,returnSecureToken:true});setTok(j);ls('smarters_defpw',pw==='smarters'?'1':'');err='';await refresh()}
  catch(x){const c=x.code||'';say((/INVALID|PASSWORD|EMAIL_NOT_FOUND/.test(c)?'Mot de passe incorrect, ou ton compte n’a pas encore été créé par ton professeur.':/TOO_MANY/.test(c)?'Trop d’essais : attends quelques minutes.':'Connexion impossible : vérifie ta connexion.')+' ('+c+')')}}
-function vPw(){return `<div class="card"><div class="big">🔐 Choisis ton mot de passe</div><p class="mu">Tu utilises le mot de passe par défaut. Choisis-en un nouveau (6 caractères minimum) que toi seul connais.</p><input id="p1" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="p2" type="password" placeholder="Répète le mot de passe" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="p" onclick="savePw(1)">Enregistrer</button><div id="em"></div></div>`}
+function vPw(){return instH()+`<div class="card"><div class="big">🔐 Choisis ton mot de passe</div><p class="mu">Tu utilises le mot de passe par défaut. Choisis-en un nouveau (6 caractères minimum) que toi seul connais.</p><input id="p1" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="p2" type="password" placeholder="Répète le mot de passe" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="p" onclick="savePw(1)">Enregistrer</button><div id="em"></div></div>`}
 const pwMsg=m=>{const z=$('em')||$('pm');if(z)z.innerHTML=`<div class="banner">${esc(m)}</div>`};
 async function savePw(forced){
  const a=(($('p1')||{}).value||'').trim(),b=(($('p2')||{}).value||'').trim();
@@ -146,7 +155,7 @@ function vH(){
  <div class="card"><div class="mu">Mon groupe</div><b>${esc(S.gn||'—')}</b><div>${esc(S.gh||'')}</div></div>
  <div class="card"><div class="mu">Mes séances</div><div class="big ${u>0?'or':'ac'}">${tx}</div><div class="mu">${S.nbs} suivie(s) · ${S.nbp} payée(s)</div></div>
  ${td.length?`<div class="card"><b>📝 Travail à faire</b>${td.map(annH).join('')}</div>`:''}`}
-function vP(){return `<div class="card"><b>${S.pres.length} présence(s) enregistrée(s)</b>${S.sd?`<div class="mu">+ ${S.sd} séance(s) avant l’application</div>`:''}${S.pres.map(x=>`<div class="it"><span>${fd(x.d)}</span><span class="mu">${esc(x.m)}</span></div>`).join('')}</div>`}
+function vP(){return `<div class="card"><b>${S.pres.length} présence(s) enregistrée(s)</b>${S.sd?`<div class="mu">+ ${S.sd} séance(s) avant l’application</div>`:''}${S.pres.map(x=>`<div class="it"><span>${fd(x.d)}${x.h?' · '+x.h:''}</span><span class="mu">${esc(x.m)}</span></div>`).join('')}</div>`}
 function vY(){return `<div class="card"><b>Mes paiements</b>${S.pay.length?S.pay.map(p=>`<div class="it"><span>${fd(p.d)}<div class="mu">${p.n} séance(s)</div></span>${p.a!==undefined?`<b>${p.a}</b>`:''}</div>`).join(''):'<div class="mu">Aucun paiement enregistré.</div>'}</div>`}
 function vN(){return `<div class="card"><b>Annonces de mon professeur</b>${A.length?A.map(annH).join(''):'<div class="mu">Aucune annonce pour le moment.</div>'}</div>`}
 function vC(){const an='Année scolaire '+getAnneeScolaire().label;
@@ -167,7 +176,7 @@ function setId(t){
  const m=String(t).trim().match(/[a-z0-9]{8,}$/i);if(!m)return say('Code non reconnu');
  stop();id=m[0].toLowerCase();ls(KI,id);ls(KR,'');TK=null;S=null;A=[];O=[];err='';draw()}
 function draw(){
- $('hd').innerHTML=`<div><b>SMARTERS</b><br><span>${S?(err==='off'?'Hors connexion · données du '+new Date(upd).toLocaleString('fr-FR'):'Mis à jour à '+new Date(upd).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):'Espace élève'}</span></div><div>${dip&&!isApp()?'<button onclick="inst()" style="font-size:13px;margin-right:6px">📲 Installer</button>':''}${id&&ls(KR)?'<button onclick="refresh()">↻</button>':''}</div>`;
+ $('hd').innerHTML=`<div><b>SMARTERS</b><br><span>${S?(err==='off'?'Hors connexion · données du '+new Date(upd).toLocaleString('fr-FR'):'Mis à jour à '+new Date(upd).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):'Espace élève'}</span></div><div>${!isApp()?'<button onclick="inst()" style="font-size:13px;margin-right:6px">📲 Installer</button>':''}${id&&ls(KR)?'<button onclick="refresh()">↻</button>':''}</div>`;
  const nw=S?A.filter(a=>(a.cree||'')>(ls(KS)||'')).length:0;
  $('nv').innerHTML=id&&S&&ls(KR)&&ls('smarters_defpw')!=='1'?T.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()"><i>${i}</i>${l}${k==='n'&&nw?`<span class="bg">${nw}</span>`:''}${k==='h'&&nOp()?`<span class="bg">${nOp()}</span>`:''}${k==='m'&&nM()?'<span class="bg">1</span>':''}</button>`).join(''):'';
  if(scanner&&!id)return;
