@@ -167,10 +167,28 @@ function vC(){const an='Année scolaire '+getAnneeScolaire().label;
 function qr(el,t){if(!el)return;el.innerHTML='';try{new QRCode(el,{text:t,width:300,height:300,correctLevel:QRCode.CorrectLevel.M})}catch(e){el.textContent=t}}
 function bigQ(){qr($('bqr'),id);$('bqn').textContent=S.p+' '+S.n;$('bq').classList.add('on')}
 function changeCard(){if(!confirm('Retirer cette carte de ce téléphone ?'))return;id='';S=null;A=[];TK=null;ls(KI,'');ls(KC,'');ls(KR,'');ls('smarters_defpw','');draw()}
-function vSetup(){return instH()+`<div class="card"><div class="big">Bienvenue 👋</div><p>Scanne le QR code de ta carte d’élève pour ouvrir ta fiche.</p><button class="p" onclick="startScan()">📷 Scanner ma carte</button><div id="reader"></div><p class="mu">Si le scan ne marche pas, saisis le code écrit sous le QR :</p><input id="mc" placeholder="ex. mww4epsq8uz" autocapitalize="none" autocomplete="off"><button class="p" onclick="setId($('mc').value)">Valider</button><div id="em"></div></div>`}
+function vSetup(){return instH()+`<div class="card"><div class="big">Connexion 👋</div><p class="mu">Connecte-toi avec ton numéro de téléphone <b>ou</b> avec le code de ta carte.</p><input id="lid" placeholder="Téléphone ou code de la carte" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"><button onclick="startScan()" style="width:100%;margin:4px 0">📷 Scanner le QR de ma carte</button><div id="reader"></div><input id="lp" type="password" placeholder="Mot de passe" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"><label class="mu" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" onchange="$('lp').type=this.checked?'text':'password'"> Afficher le mot de passe</label><button class="p" onclick="doLoginAny()">Se connecter</button><div id="em"></div><p class="mu">Première connexion : le mot de passe t’est donné par ton professeur.</p></div>`}
+function normPhone(raw){const d=String(raw||'').replace(/\D/g,'');return d.length>=8?d.slice(-8):''}
+async function tkey(raw){const d=normPhone(raw);if(!d)return'';const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('smarters-tel:'+d));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,40)}
+async function idsFromPhone(raw){const k=await tkey(raw);if(!k)return[];try{return dec(await api(DB+'/tels/'+k)).ids||[]}catch(x){if(x.status===404)return[];throw x}}
+function gotCode(t){const m=String(t).trim().match(/[a-z0-9]{8,}$/i);if(!m)return say('QR non reconnu : saisis ton numéro de téléphone.');stop();const f=$('lid');if(f)f.value=m[0].toLowerCase();const p=$('lp');if(p)p.focus();say('Code lu ✓ Saisis maintenant ton mot de passe.')}
+async function doLoginAny(){
+ const raw=(($('lid')||{}).value||'').trim(),pw=(($('lp')||{}).value||'').trim();
+ if(!raw||!pw)return say('Saisis ton téléphone (ou le code de ta carte) et ton mot de passe.');
+ say('Connexion…');let cands;
+ try{
+  if(/^[+\d\s.\-]+$/.test(raw)){cands=await idsFromPhone(raw);if(!cands.length)return say('Numéro inconnu : utilise le code de ta carte, ou demande à ton professeur d’enregistrer ton numéro.')}
+  else{const m=raw.toLowerCase().match(/[a-z0-9]{8,}$/);cands=m?[m[0]]:[];if(!cands.length)return say('Code non reconnu.')}
+ }catch(x){return say('Connexion impossible : vérifie ta connexion.')}
+ let last=null;
+ for(const c of cands){
+  try{const j=await idt('accounts:signInWithPassword',{email:c+DOM,password:pw,returnSecureToken:true});id=c;ls(KI,id);setTok(j);ls('smarters_defpw',pw==='smarters'?'1':'');err='';return await refresh()}
+  catch(x){last=x}}
+ const c=(last&&last.code)||'';
+ say((/INVALID|PASSWORD|EMAIL_NOT_FOUND/.test(c)?'Mot de passe incorrect, ou ton compte n’a pas encore été créé par ton professeur.':/TOO_MANY/.test(c)?'Trop d’essais : attends quelques minutes.':'Connexion impossible : vérifie ta connexion.')+' ('+c+')')}
 function vWait(){return `<div class="card">${err==='nf'?'<b>Carte non reconnue</b><p>Ton professeur ne t’a peut-être pas encore publié. Réessaie plus tard.</p>':err==='off'?'<b>Connexion impossible</b><p>Vérifie ta connexion internet.</p>':'Chargement…'}<button class="p" onclick="refresh()">Réessayer</button><button onclick="changeCard()" style="width:100%">Changer de carte</button></div>`}
 function say(m){const x=$('em');if(x)x.innerHTML=`<div class="banner">${esc(m)}</div>`}
-function startScan(){if(scanner)return;try{scanner=new Html5Qrcode('reader');scanner.start({facingMode:'environment'},{fps:10,qrbox:220},t=>setId(t),()=>{}).catch(()=>{scanner=null;say('Caméra inaccessible : saisis le code sous le QR.')})}catch(e){scanner=null;say('Scanner indisponible : saisis le code sous le QR.')}}
+function startScan(){if(scanner)return;try{scanner=new Html5Qrcode('reader');scanner.start({facingMode:'environment'},{fps:10,qrbox:220},t=>gotCode(t),()=>{}).catch(()=>{scanner=null;say('Caméra inaccessible : saisis le code sous le QR.')})}catch(e){scanner=null;say('Scanner indisponible : saisis le code sous le QR.')}}
 function stop(){if(scanner){const s=scanner;scanner=null;s.stop().then(()=>s.clear()).catch(()=>{})}}
 function setId(t){
  const m=String(t).trim().match(/[a-z0-9]{8,}$/i);if(!m)return say('Code non reconnu');
